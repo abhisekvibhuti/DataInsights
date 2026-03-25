@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DataInsights</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+    <script src="https://alcdn.msauth.net/browser/2.39.0/js/msal-browser.min.js" defer></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Minimal data cleanup software</p>
+          <h1>DataInsights</h1>
+        </div>
+        <div id="sessionPanel" class="session-panel hidden">
+          <span id="sessionEmail"></span>
+          <button id="logoutButton" class="ghost-button" type="button">Sign out</button>
+        </div>
+      </header>
+
+      <main>
+        <section id="screen-auth" class="screen active" aria-label="Login screen">
+          <div class="auth-layout">
+            <article class="hero-card">
+              <span class="pill">Screen 1</span>
+              <h2>Clean your data. Get the next best business move.</h2>
+              <p>
+                Upload or paste raw business data, let the app tidy it up, and get a plain-English
+                recommendation on what to do next.
+              </p>
+              <ul class="feature-list">
+                <li>Basic email + password access</li>
+                <li>Fast CSV cleanup for duplicate, empty, and messy values</li>
+                <li>Actionable business insights from the cleaned dataset</li>
+              </ul>
+            </article>
+
+            <form id="authForm" class="panel auth-panel">
+              <div class="segmented-control" aria-label="Authentication mode">
+                <button
+                  type="button"
+                  class="segment active"
+                  data-auth-mode="login"
+                  aria-pressed="true"
+                >
+                  Login
+                </button>
+                <button
+                  type="button"
+                  class="segment"
+                  data-auth-mode="signup"
+                  aria-pressed="false"
+                >
+                  Create account
+                </button>
+              </div>
+
+              <div class="panel-copy">
+                <h3 id="authTitle">Welcome back</h3>
+                <p id="authSubtitle">Use your email and password to continue.</p>
+              </div>
+
+              <label class="field">
+                <span>Email</span>
+                <input id="emailInput" type="email" placeholder="you@company.com" required />
+              </label>
+
+              <label class="field">
+                <span>Password</span>
+                <input
+                  id="passwordInput"
+                  type="password"
+                  placeholder="At least 6 characters"
+                  minlength="6"
+                  required
+                />
+              </label>
+
+              <button id="authSubmitButton" class="primary-button" type="submit">Log in</button>
+              <p class="helper-text" id="authHelperText">
+                Accounts are stored locally in your browser for this simple demo.
+              </p>
+            </form>
+          </div>
+        </section>
+
+        <section id="screen-input" class="screen" aria-label="Data input screen">
+          <div class="screen-header">
+            <div>
+              <span class="pill">Screen 2</span>
+              <h2>Connect your data</h2>
+              <p>Upload files, paste CSV data, or connect directly to a Power BI Semantic Model.</p>
+            </div>
+          </div>
+
+          <!-- Data source selector -->
+          <div class="source-tabs-bar">
+            <button type="button" class="source-tab active" data-source="upload" aria-pressed="true">Upload / Paste</button>
+            <button type="button" class="source-tab" data-source="powerbi" aria-pressed="false">Power BI Model</button>
+          </div>
+
+          <!-- Source: Upload / Paste -->
+          <div id="source-upload" class="source-panel active">
+            <div class="input-grid">
+              <article class="panel">
+                <h3>File upload</h3>
+                <p class="muted">Choose one or more CSV / XLSX files from your machine.</p>
+                <label class="upload-box" for="csvFileInput">
+                  <input id="csvFileInput" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" multiple />
+                  <span id="fileLabel">Drop CSV or Excel files, or click to browse</span>
+                </label>
+                <div id="fileListDisplay" class="file-list hidden"></div>
+              </article>
+
+              <article class="panel">
+                <h3>Paste data</h3>
+                <p class="muted">If you already have your data copied, paste it here.</p>
+                <label class="field textarea-field">
+                  <span>Raw CSV data</span>
+                  <textarea
+                    id="csvTextarea"
+                    rows="14"
+                    placeholder="channel,revenue,expenses,conversion_rate,customers&#10;Organic Search,35000,12000,3.9%,140&#10;Paid Social,22000,18000,1.4%,82"
+                  ></textarea>
+                </label>
+                <div class="input-button-row">
+                  <button id="analyzeButton" class="primary-button" type="button">Clean data and generate insights</button>
+                  <button id="clearUploadButton" class="ghost-button" type="button">Clear all</button>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- Source: Power BI Semantic Model -->
+          <div id="source-powerbi" class="source-panel">
+            <!-- Azure AD Configuration (collapsible) -->
+            <div class="pbi-config-panel">
+              <div class="pbi-config-header">
+                <div id="pbiConfigStatus" class="pbi-config-status"><span id="pbiConfigDot" class="aoai-dot"></span> Azure AD Not Configured</div>
+                <button id="pbiConfigToggle" class="ghost-button compact-button" type="button">Configure Azure AD</button>
+              </div>
+              <div id="pbiConfigForm" class="pbi-config-form hidden">
+                <p class="muted">Register an app in Azure AD (Entra ID) with Power BI API permissions and enter the details below.</p>
+                <div class="pbi-config-grid">
+                  <label class="field">
+                    <span>Application (Client) ID</span>
+                    <input id="pbiClientId" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                  </label>
+                  <label class="field">
+                    <span>Tenant ID <em class="muted">(optional — defaults to &ldquo;common&rdquo;)</em></span>
+                    <input id="pbiTenantId" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx or common" />
+                  </label>
+                </div>
+                <button id="pbiConfigSave" class="primary-button compact-button" type="button">Save Configuration</button>
+              </div>
+            </div>
+
+            <div class="input-grid">
+              <article class="panel">
+                <h3>Semantic Model URL</h3>
+                <p class="muted">Paste the URL from Power BI (or a dataset GUID).</p>
+                <label class="field">
+                  <span>Power BI URL</span>
+                  <input id="pbiUrlInput" type="url" placeholder="https://app.powerbi.com/groups/.../datasets/..." />
+                </label>
+                <button id="pbiConnectButton" class="primary-button" type="button">Connect &amp; Authenticate</button>
+                <p id="pbiConnectionStatus" class="pbi-conn-status"></p>
+              </article>
+
+              <article class="panel">
+                <h3>Available Tables</h3>
+                <p class="muted">Select a table to load data from the semantic model.</p>
+                <div id="pbiTableList" class="pbi-table-list">
+                  <p class="muted">Connect to a model to discover tables.</p>
+                </div>
+                <label class="field">
+                  <span>Or enter table name manually</span>
+                  <input id="pbiManualTable" type="text" placeholder="e.g. Sales, Customers" />
+                </label>
+                <button id="pbiLoadButton" class="primary-button" type="button" disabled>Load Data &amp; Analyze</button>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section id="screen-results" class="screen" aria-label="Output and insights screen">
+          <div class="screen-header results-header">
+            <div>
+              <span class="pill">Screen 3</span>
+              <h2>Cleaned output and insights</h2>
+              <p>Your cleaned dataset summary and the clearest next action to take.</p>
+            </div>
+            <div class="header-actions">
+              <button id="dashboardButton" class="primary-button compact-button" type="button">Generate Dashboard</button>
+              <button id="backButton" class="ghost-button" type="button">Back to data input</button>
+            </div>
+          </div>
+
+          <div id="summaryCards" class="card-grid"></div>
+
+          <div class="results-grid">
+            <article class="panel insight-panel">
+              <h3>What the data says</h3>
+              <p id="headlineInsight" class="headline-insight"></p>
+              <ul id="insightList" class="insight-list"></ul>
+            </article>
+
+            <article class="panel preview-panel">
+              <h3>Cleaned data preview</h3>
+              <p class="muted">Showing the first 8 rows after cleanup.</p>
+              <div id="previewTableWrapper" class="table-wrapper"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ── Screen 4: BI Dashboard ── -->
+        <section id="screen-dashboard" class="screen" aria-label="BI Dashboard">
+          <div class="screen-header">
+            <div>
+              <span class="pill">Screen 4</span>
+              <h2>Interactive BI Dashboard</h2>
+              <p>Multi-page analytics dashboard with KPIs, charts, insights, and data story.</p>
+            </div>
+            <div class="header-actions">
+              <button id="exportCsvBtn" class="ghost-button" type="button">Export CSV</button>
+              <button id="exportPngBtn" class="ghost-button" type="button">Export PNG</button>
+              <button id="dashBackButton" class="ghost-button" type="button">Back to insights</button>
+            </div>
+          </div>
+
+          <!-- Azure OpenAI Configuration -->
+          <div id="aoaiConfigPanel" class="aoai-config-panel">
+            <div class="aoai-header">
+              <div id="aoaiStatus" class="aoai-status"><span class="aoai-dot"></span> AI Not Configured</div>
+              <button id="aoaiToggleBtn" class="ghost-button compact-button" type="button">Configure AI</button>
+            </div>
+            <div id="aoaiConfigForm" class="aoai-form hidden">
+              <div class="aoai-form-grid">
+                <label class="field">
+                  <span>Azure OpenAI Endpoint</span>
+                  <input id="aoaiEndpoint" type="url" placeholder="https://your-resource.openai.azure.com" />
+                </label>
+                <label class="field">
+                  <span>API Key</span>
+                  <input id="aoaiApiKey" type="password" placeholder="Your API key" />
+                </label>
+                <label class="field">
+                  <span>Deployment Name</span>
+                  <input id="aoaiDeployment" type="text" placeholder="gpt-4o" />
+                </label>
+                <label class="field">
+                  <span>API Version</span>
+                  <input id="aoaiApiVersion" type="text" placeholder="2024-12-01-preview" value="2024-12-01-preview" />
+                </label>
+              </div>
+              <button id="aoaiSaveBtn" class="primary-button compact-button" type="button">Save Configuration</button>
+            </div>
+          </div>
+
+          <!-- Dashboard filters -->
+          <div id="dashFilters" class="dash-filters"></div>
+
+          <!-- Dashboard tabs -->
+          <nav class="dash-tabs" aria-label="Dashboard pages">
+            <button class="dash-tab active" data-tab="overview" type="button">Executive Overview</button>
+            <button class="dash-tab" data-tab="trends" type="button">Trends &amp; Variance</button>
+            <button class="dash-tab" data-tab="segments" type="button">Segments</button>
+            <button class="dash-tab" data-tab="drivers" type="button">Drivers</button>
+            <button class="dash-tab" data-tab="actions" type="button">Actions &amp; Story</button>
+          </nav>
+
+          <!-- Tab 1: Executive Overview -->
+          <div id="tab-overview" class="dash-page active">
+            <div id="kpiCards" class="kpi-row"></div>
+            <div class="dash-grid-2">
+              <article class="panel dash-chart-panel">
+                <h3>Primary KPI Trend</h3>
+                <div id="chartTrendOverview" class="chart-box"></div>
+              </article>
+              <article class="panel dash-chart-panel">
+                <h3>Top Drivers</h3>
+                <div id="chartDriversOverview" class="chart-box"></div>
+              </article>
+            </div>
+            <article class="panel">
+              <h3>Alerts &amp; Attention Items</h3>
+              <div id="alertsPanel" class="alerts-grid"></div>
+            </article>
+          </div>
+
+          <!-- Tab 2: Trends & Variance -->
+          <div id="tab-trends" class="dash-page">
+            <div class="dash-grid-2">
+              <article class="panel dash-chart-panel">
+                <h3>Time Series Trend</h3>
+                <div id="chartTimeSeries" class="chart-box"></div>
+              </article>
+              <article class="panel dash-chart-panel">
+                <h3>Period-over-Period Variance</h3>
+                <div id="chartVariance" class="chart-box"></div>
+              </article>
+            </div>
+            <article class="panel dash-chart-panel">
+              <h3>Variance by Dimension</h3>
+              <div id="chartVarianceDim" class="chart-box"></div>
+            </article>
+          </div>
+
+          <!-- Tab 3: Segments -->
+          <div id="tab-segments" class="dash-page">
+            <div class="dash-grid-2">
+              <article class="panel dash-chart-panel">
+                <h3>Top / Bottom Performers</h3>
+                <div id="chartTopBottom" class="chart-box"></div>
+              </article>
+              <article class="panel dash-chart-panel">
+                <h3>Pareto Analysis (80/20)</h3>
+                <div id="chartPareto" class="chart-box"></div>
+              </article>
+            </div>
+            <article class="panel dash-chart-panel">
+              <h3>Dimension Heatmap</h3>
+              <div id="chartHeatmap" class="chart-box"></div>
+            </article>
+          </div>
+
+          <!-- Tab 4: Drivers -->
+          <div id="tab-drivers" class="dash-page">
+            <div class="dash-grid-2">
+              <article class="panel dash-chart-panel">
+                <h3>KPI Correlation</h3>
+                <div id="chartCorrelation" class="chart-box"></div>
+              </article>
+              <article class="panel dash-chart-panel">
+                <h3>Scatter — Dimension Impact</h3>
+                <div id="chartScatter" class="chart-box"></div>
+              </article>
+            </div>
+            <article class="panel">
+              <h3>Key Influencers</h3>
+              <div id="influencersPanel" class="influencers-grid"></div>
+            </article>
+          </div>
+
+          <!-- Tab 5: Actions & Story -->
+          <div id="tab-actions" class="dash-page">
+            <article class="panel">
+              <h3>Data Story — Executive Narrative</h3>
+              <div id="dataStoryPanel" class="data-story"></div>
+            </article>
+            <article class="panel">
+              <h3>Actionable Insights Catalog</h3>
+              <div id="insightsCatalog" class="insights-catalog"></div>
+            </article>
+            <article class="panel">
+              <h3>KPI Catalog &amp; Definitions</h3>
+              <div id="kpiCatalog" class="kpi-catalog-table"></div>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <output id="toast" class="toast hidden" aria-live="polite"></output>
+
+    <script src="app.js"></script>
+    <script src="pbi.js"></script>
+    <script src="aoai.js"></script>
+    <script src="dashboard.js"></script>
+  </body>
+</html>
